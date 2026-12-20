@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nejlevnější jízdenky</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--card:light-dark(#f4f6f6,#1c1f22);--ink:light-dark(#16191a,#eef1f1);--mut:light-dark(#5b6466,#9aa3a5);--teal:#0d7680;--teal2:light-dark(#0d7680,#4fb9c2);--claret:light-dark(#990f3d,#ff7aa5);--line:light-dark(#dde2e3,#30363a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Libre Franklin',system-ui,sans-serif;overflow-x:clip}
+h1{font-weight:800;font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0 0 6px}
+button,input,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--teal);color:#fff;padding:22px 16px 26px}
+header .in{max-width:760px;margin:0 auto}
+header p{margin:0;opacity:.9}
+form{max-width:760px;margin:-14px auto 0;padding:0 16px;display:grid;gap:10px}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;box-shadow:0 6px 20px rgb(0 0 0/.08)}
+.place{position:relative}
+label{font-size:13px;color:var(--mut);font-weight:600;display:block;margin-bottom:3px}
+input[type=text],input[type=datetime-local]{width:100%;min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--teal2);outline-offset:1px}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:10px;margin-top:4px;padding:4px;display:none;box-shadow:0 10px 24px rgb(0 0 0/.15)}
+.sug button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:10px;border-radius:8px;min-height:44px;cursor:pointer}
+.sug button:hover,.sug button:focus{background:var(--card)}
+.sug small{color:var(--mut);display:block}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr)}.row .seg button{flex:1}}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--ink);padding:0 14px;min-height:46px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff}
+.go{min-height:50px;border:0;border-radius:12px;background:#990f3d;color:#fff;font-weight:800;font-size:17px;cursor:pointer}
+.go:disabled{opacity:.6}
+.swap{position:absolute;right:8px;top:-6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:50%;width:36px;height:36px;cursor:pointer;z-index:2}
+</style>
+<header><div class="in">
+  <h1>Nejlevnější jízdenky</h1>
+  <p>Najde spoje a spočítá, jak trasu rozdělit mezi krajské tarify a ČD, aby jízdenky vyšly co nejlevněji.</p>
+</div></header>
+
+<form id="f" autocomplete="off">
+  <div class="box">
+    <div class="place"><label for="from">Odkud</label><input type="text" id="from" value="Dobroměřice"><div class="sug" id="from-s"></div></div>
+    <div class="place"><button type="button" class="swap" id="swap" aria-label="Prohodit odkud a kam">⇅</button><label for="to">Kam</label><input type="text" id="to" value="Loket"><div class="sug" id="to-s"></div></div>
+    <div class="row">
+      <div><label for="when">Kdy</label><input type="datetime-local" id="when"></div>
+      <div class="seg" role="group" aria-label="Čas odjezdu nebo příjezdu">
+        <button type="button" id="dep" aria-pressed="true">Odjezd</button><button type="button" id="arr" aria-pressed="false">Příjezd</button>
+      </div>
+    </div>
+    <button class="go" id="go" type="submit">Najít nejlevnější</button>
+  </div>
+</form>
+
+<style>
+main{max-width:760px;margin:18px auto 40px;padding:0 16px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.bar .seg button{min-height:40px}
+.msg{padding:16px;border-radius:12px;background:var(--card)}
+.err{color:var(--claret)}
+.it{border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.it.best{border:2px solid var(--teal2)}
+.top{display:flex;justify-content:space-between;gap:12px;padding:14px;align-items:flex-start}
+.tm{font-weight:800;font-size:22px;line-height:1.1}
+.sub{color:var(--mut);font-size:14px}
+.price{text-align:right}
+.price b{font-size:28px;font-weight:800;color:var(--claret);white-space:nowrap}
+.tag{display:inline-block;background:var(--teal);color:#fff;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;margin-bottom:4px}
+.legs{padding:0 14px 10px;display:grid;gap:6px}
+.leg{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;font-size:15px}
+.leg .t{color:var(--mut);font-variant-numeric:tabular-nums}
+.ln{display:inline-block;font-weight:700;border-radius:6px;padding:0 6px;margin-right:4px;background:var(--card)}
+.walk{color:var(--mut);font-size:14px;padding-left:60px}
+.tix{background:var(--card);padding:12px 14px;display:grid;gap:10px}
+.tix h3{margin:0;font-size:14px;color:var(--mut)}
+.tk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+.tk .n{font-weight:700}
+.tk .c{font-weight:800;text-align:right;white-space:nowrap}
+.tk .d{grid-column:1/-1;font-size:14px;color:var(--mut)}
+.warn{color:var(--claret);font-size:14px}
+details{margin-top:24px;color:var(--mut);font-size:14px}
+footer{max-width:760px;margin:0 auto 30px;padding:0 16px;color:var(--mut);font-size:13px}
+footer a{color:var(--teal2)}
+</style>
+<main>
+  <div class="bar" id="bar" hidden>
+    <div class="sub" id="count"></div>
+    <div class="seg" role="group" aria-label="Řazení">
+      <button type="button" id="s-price" aria-pressed="true">Podle ceny</button><button type="button" id="s-time" aria-pressed="false">Podle odjezdu</button>
+    </div>
+  </div>
+  <div id="out"><div class="msg">Zadej trasu a čas. Ceny se počítají pro dospělého bez slev ve 2. třídě.</div></div>
+  <details>
+    <summary>Jak počítám ceny</summary>
+    <p>Každý spoj rozdělím na úseky a pro každý úsek vyzkouším jízdenky, které na něm platí: DÚK v Ústeckém kraji (osobní a spěšné vlaky a autobusy), Flexi jízdenku ČD ve vlacích ČD (kromě osobáků uvnitř Ústeckého a dalších krajů, kde ji ČD nepovoluje) a jízdenku u řidiče u autobusů mimo Ústecký kraj. Pak vyberu nejlevnější kombinaci.</p>
+    <p>Ceny označené ≈ jsou odhad podle kilometrů. Přesně odpovídají jen ověřené body ceníku. Konkrétní cenu si před nákupem ověř v aplikaci dopravce.</p>
+  </details>
+</main>
+<footer>Spoje: <a href="https://transitous.org">Transitous</a> (<a href="https://transitous.org/sources/">zdroje dat</a>, mapová data © <a href="https://www.openstreetmap.org/copyright">přispěvatelé OpenStreetMap</a>).</footer>
+
+<script src="engine.js"></script>
+<script src="api.js"></script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const run = (fn, ...a) => window[fn](...a);
+const hm = iso => new Date(iso).toLocaleTimeString('cs-CZ', {hour:'2-digit', minute:'2-digit', timeZone:'Europe/Prague'});
+const dur = s => { const m = Math.round(s/60); return m >= 60 ? Math.floor(m/60) + ' h ' + (m%60) + ' min' : m + ' min'; };
+const kc = n => n == null ? '?' : n.toLocaleString('cs-CZ') + ' Kč';
+
+const places = {
+  from: {name:'Dobroměřice', lat:50.370922, lon:13.798974},
+  to:   {name:'Loket', lat:50.1866, lon:12.7536}
+};
+let arriveBy = false, sortBy = 'price', results = [];
+
+try { const s = JSON.parse(localStorage.getItem('jizdenky') || 'null'); if (s && s.from && s.to) { Object.assign(places, s); $('from').value = places.from.name; $('to').value = places.to.name; } } catch (e) {}
+const save = () => { try { localStorage.setItem('jizdenky', JSON.stringify(places)); } catch (e) {} };
+
+const now = new Date(); now.setMinutes(Math.ceil(now.getMinutes()/5)*5, 0, 0);
+const p2 = n => String(n).padStart(2,'0');
+$('when').value = now.getFullYear() + '-' + p2(now.getMonth()+1) + '-' + p2(now.getDate()) + 'T' + p2(now.getHours()) + ':' + p2(now.getMinutes());
+
+/* našeptávač */
+['from','to'].forEach(k => {
+  const inp = $(k), box = $(k + '-s'); let timer, seq = 0;
+  inp.addEventListener('input', () => {
+    places[k] = null; clearTimeout(timer);
+    const q = inp.value.trim();
+    if (q.length < 2) { box.style.display = 'none'; return; }
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      try {
+        const list = await run('api_geocode', q);
+        if (my !== seq) return;
+        box.innerHTML = list.map((m, i) => `<button type="button" data-i="${i}">${esc(m.name)}<small>${esc(m.detail)}</small></button>`).join('') || '<div class="sub" style="padding:10px">Nic nenalezeno</div>';
+        box.style.display = 'block';
+        box.querySelectorAll('button').forEach(b => b.onclick = () => {
+          const m = list[+b.dataset.i]; places[k] = m; inp.value = m.name; box.style.display = 'none'; save();
+        });
+      } catch (e) { box.style.display = 'none'; }
+    }, 350);
+  });
+  inp.addEventListener('blur', () => setTimeout(() => box.style.display = 'none', 200));
+});
+
+$('swap').onclick = () => {
+  [places.from, places.to] = [places.to, places.from];
+  const v = $('from').value; $('from').value = $('to').value; $('to').value = v; save();
+};
+const toggle = (a, b, on) => { $(a).setAttribute('aria-pressed', on); $(b).setAttribute('aria-pressed', !on); };
+$('dep').onclick = () => { arriveBy = false; toggle('dep','arr',true); };
+$('arr').onclick = () => { arriveBy = true; toggle('dep','arr',false); };
+$('s-price').onclick = () => { sortBy = 'price'; toggle('s-price','s-time',true); render(); };
+$('s-time').onclick = () => { sortBy = 'time'; toggle('s-price','s-time',false); render(); };
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!places.from || !places.to) { $('out').innerHTML = '<div class="msg err">Vyber místo ze seznamu, který se ukáže při psaní.</div>'; return; }
+  $('go').disabled = true; $('go').textContent = 'Hledám spoje a počítám ceny…';
+  $('out').innerHTML = '<div class="msg">Hledám spoje a zjišťuji, přes které kraje vedou. Trvá to pár sekund.</div>';
+  $('bar').hidden = true;
+  try {
+    const its = await run('api_plan', {from: places.from, to: places.to, time: $('when').value, arriveBy});
+    results = its.map(it => ({...it, r: nejlevnejsi(it.legs)}));
+    render();
+  } catch (err) {
+    $('out').innerHTML = `<div class="msg err">Nepodařilo se načíst spoje: ${esc(err.message || err)}</div>`;
+  } finally { $('go').disabled = false; $('go').textContent = 'Najít nejlevnější'; }
+});
+
+function render() {
+  if (!results.length) { $('out').innerHTML = '<div class="msg">Žádné spoje nenalezeny. Zkus jiný čas.</div>'; return; }
+  const list = results.slice().sort((a, b) => sortBy === 'price'
+    ? (a.r.celkem ?? 1e9) - (b.r.celkem ?? 1e9) || a.start.localeCompare(b.start)
+    : a.start.localeCompare(b.start));
+  const min = Math.min(...results.map(x => x.r.celkem ?? 1e9));
+  $('bar').hidden = false;
+  $('count').textContent = results.length + ' spojení';
+  $('out').innerHTML = list.map(it => card(it, it.r.celkem === min)).join('');
+}
+
+function card(it, best) {
+  const r = it.r, approx = r.jizdenky.some(t => t.odhad);
+  const legs = it.legs.map(l => l.walk
+    ? `<div class="walk">pěšky ${l.minutes} min</div>`
+    : `<div class="leg"><div class="t">${hm(l.start)}</div><div><span class="ln">${esc(l.line)}</span>${esc(l.stops[0].name)} → ${esc(l.stops[l.stops.length-1].name)} <span class="sub">${hm(l.end)}</span></div></div>`).join('');
+  const tix = r.jizdenky.map(t => `<div class="tk"><div class="n">${esc(t.nazev)}</div><div class="c">${t.odhad ? '≈ ' : ''}${kc(t.cena)}</div>
+    <div class="d">${esc(t.z)} → ${esc(t.do)} · ${t.km} km · ${esc(t.koupit)}${t.neznamy && t.dopravce ? ' · ' + esc(t.dopravce) : ''}</div></div>`).join('');
+  return `<article class="it${best ? ' best' : ''}">
+    <div class="top"><div>${best ? '<span class="tag">Nejlevnější</span><br>' : ''}<div class="tm">${hm(it.start)} – ${hm(it.end)}</div>
+      <div class="sub">${dur(it.duration)} · ${it.transfers ? it.transfers + '× přestup' : 'bez přestupu'}</div></div>
+      <div class="price"><b>${approx ? '≈ ' : ''}${kc(r.celkem)}</b><div class="sub">${r.jizdenky.length} ${r.jizdenky.length === 1 ? 'jízdenka' : r.jizdenky.length < 5 ? 'jízdenky' : 'jízdenek'}</div></div></div>
+    <div class="legs">${legs}</div>
+    <div class="tix"><h3>Jaké jízdenky koupit</h3>${tix}${r.neznamy ? '<div class="warn">Část trasy jede dopravce nebo kraj, jehož tarif aplikace zatím nezná. Cena je jen hrubý odhad.</div>' : ''}</div>
+  </article>`;
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+/* =====================================================================
+   TARIFY – jediné místo, kde se upravují ceny a pravidla.
+   Ceny jsou plné jízdné 2. třídy pro dospělého. "odhad: true" = ≈ v aplikaci.
+   ===================================================================== */
+var TARIFY = {
+  // ČD Flexi základní jízdenka. Ověřeno (cd.cz, platí od 13. 12. 2026):
+  // 1 km = 17 Kč, 96 km = 213 Kč. Ostatní body jsou odhad – doplň z ceníku ČD.
+  cdBody: [[1, 17], [96, 213], [150, 300], [250, 430], [400, 590], [600, 790]],
+  cdOvereno: [1, 96],
+
+  // Kraje, kde jízdenka ČD NEPLATÍ pro cesty osobáky/spěšňáky uvnitř kraje (cd.cz, Flexi jízdenka).
+  cdBezOsSpUvnitr: ['Zlínský kraj', 'Plzeňský kraj', 'Jihomoravský kraj', 'Ústecký kraj',
+                    'Moravskoslezský kraj', 'Jihočeský kraj'],
+
+  // DÚK – odhad podle km, kalibrováno na oficiální příklady DÚK
+  // (Žatec–Louny 51 Kč, Žatec–Lovosice 92 Kč, Žatec–Ústí n. L. 120 Kč, hotově).
+  dukZaklad: 20, dukKm: 1.3, dukSlevaAplikace: 0.10,
+  // Rychlíky, ve kterých DÚK platí (routeShortName, např. 'R15'). Prázdné = jen Os a Sp.
+  dukRychliky: [],
+
+  // Regionální autobus mimo Ústecký kraj – jízdenka u řidiče podle km (odhad,
+  // např. Sokolov–Loket 9 km ≈ 24–27 Kč).
+  busZaklad: 12, busKm: 1.4, busMin: 18,
+
+  // Dálkové autobusy (FlixBus, RegioJet…) – dynamické ceny, hrubý odhad.
+  coachKm: 1.0, coachMin: 49,
+
+  // MHD (tramvaj, metro, trolejbus) – paušál, odhad.
+  mhd: 40
+};
+
+var KRAJ_DUK = 'Ústecký kraj';
+
+function cdCena(km) {
+  km = Math.max(1, Math.round(km));
+  var b = TARIFY.cdBody;
+  if (km <= b[0][0]) return b[0][1];
+  for (var i = 1; i < b.length; i++) {
+    if (km <= b[i][0]) {
+      var a = b[i - 1], c = b[i];
+      return Math.round(a[1] + (c[1] - a[1]) * (km - a[0]) / (c[0] - a[0]));
+    }
+  }
+  return b[b.length - 1][1];
+}
+function dukCena(km) {
+  var hotove = Math.round(TARIFY.dukZaklad + TARIFY.dukKm * km);
+  return Math.round(hotove * (1 - TARIFY.dukSlevaAplikace));
+}
+function busCena(km) { return Math.max(TARIFY.busMin, Math.round(TARIFY.busZaklad + TARIFY.busKm * km)); }
+function coachCena(km) { return Math.max(TARIFY.coachMin, Math.round(TARIFY.coachKm * km)); }
+
+/* ---------- Druh spoje ---------- */
+function druh(leg) {
+  var rt = leg.routeType || 0, m = leg.mode || '';
+  var cat = (leg.tripShortName || leg.line || '').trim().split(/\s+/)[0].toUpperCase();
+  var vlak = (rt >= 100 && rt < 200) || /RAIL|SUBURBAN/.test(m) || (rt >= 2 && rt <= 2);
+  if (vlak) return { typ: 'vlak', cat: cat, cd: /České dráhy/i.test(leg.agency) };
+  if (m === 'COACH' || (rt >= 200 && rt < 300)) return { typ: 'dalkovy' };
+  if (/TRAM|SUBWAY|METRO|FUNICULAR|CABLE|AERIAL|FERRY/.test(m) || (rt >= 400 && rt < 700) || rt >= 800) return { typ: 'mhd' };
+  return { typ: 'bus' };
+}
+
+/* ---------- Úsek cesty pokrytý jednou jízdenkou ----------
+   Pozice = [index spoje, index zastávky]. Jízdenka pokrývá od (i,a) do (j,b). */
+function usek(legs, i, a, j, b) {
+  var km = 0, kraje = {}, spoje = [];
+  for (var L = i; L <= j; L++) {
+    var st = legs[L].stops;
+    var s0 = L === i ? a : 0, s1 = L === j ? b : st.length - 1;
+    km += st[s1].km - st[s0].km;
+    for (var k = s0; k <= s1; k++) kraje[st[k].kraj] = 1;
+    spoje.push({ leg: legs[L], d: druh(legs[L]) });
+  }
+  return { km: Math.max(0, km), kraje: Object.keys(kraje), spoje: spoje };
+}
+
+/* ---------- Druhy jízdenek ---------- */
+var PRODUKTY = [
+  {
+    id: 'duk', nazev: 'DÚK – Doprava Ústeckého kraje', koupit: 'DÚKapka, Můj vlak nebo u řidiče',
+    vice: true, odhad: true,
+    plati: function (u) {
+      if (u.kraje.length !== 1 || u.kraje[0] !== KRAJ_DUK) return false;
+      return u.spoje.every(function (s) {
+        if (s.d.typ === 'bus') return true;
+        if (s.d.typ === 'vlak') return s.d.cat === 'OS' || s.d.cat === 'SP' ||
+          (s.d.cat === 'R' && TARIFY.dukRychliky.indexOf(s.leg.routeShortName) >= 0);
+        return false;
+      });
+    },
+    cena: function (u) { return dukCena(u.km); }
+  },
+  {
+    id: 'cd', nazev: 'ČD – Flexi jízdenka', koupit: 'aplikace Můj vlak, e-shop ČD',
+    vice: true, odhad: null,
+    plati: function (u) {
+      if (!u.spoje.every(function (s) { return s.d.typ === 'vlak' && s.d.cd; })) return false;
+      var jenOsSp = u.spoje.every(function (s) { return s.d.cat === 'OS' || s.d.cat === 'SP'; });
+      if (jenOsSp && u.kraje.length === 1 && TARIFY.cdBezOsSpUvnitr.indexOf(u.kraje[0]) >= 0) return false;
+      return true;
+    },
+    cena: function (u) { return cdCena(u.km); }
+  },
+  {
+    id: 'bus', nazev: 'Jízdenka u řidiče (tarif dopravce)', koupit: 'u řidiče',
+    vice: false, odhad: true,
+    plati: function (u) {
+      return u.spoje[0].d.typ === 'bus' && u.kraje.indexOf(KRAJ_DUK) < 0;
+    },
+    cena: function (u) { return busCena(u.km); }
+  },
+  {
+    id: 'dalkovy', nazev: 'Dálkový autobus', koupit: 'u dopravce, cena se mění podle obsazenosti',
+    vice: false, odhad: true,
+    plati: function (u) { return u.spoje[0].d.typ === 'dalkovy'; },
+    cena: function (u) { return coachCena(u.km); }
+  },
+  {
+    id: 'mhd', nazev: 'MHD', koupit: 'podle místního tarifu',
+    vice: false, odhad: true,
+    plati: function (u) { return u.spoje[0].d.typ === 'mhd'; },
+    cena: function () { return TARIFY.mhd; }
+  }
+];
+
+/* Náhradní jízdenka pro spoj, na který nemáme žádný tarif (jiný dopravce, kraj bez tarifu v aplikaci). */
+var NAHRADNI = {
+  id: 'jiny', nazev: 'Tarif, který aplikace zatím nezná', koupit: 'ověř u dopravce nebo v IDOS',
+  vice: false, odhad: true, neznamy: true,
+  cena: function (u) { return cdCena(u.km); }
+};
+
+/* ---------- Nejlevnější kombinace (dynamické programování) ----------
+   stav = (spoj, zastávka). Poslední zastávka spoje L = první zastávka spoje L+1 (přestup zdarma). */
+function nejlevnejsi(legsAll) {
+  var legs = legsAll.filter(function (l) { return !l.walk && l.stops && l.stops.length >= 2; });
+  if (!legs.length) return { celkem: 0, jizdenky: [], neznamy: false };
+
+  var nodes = [];  // seznam pozic v pořadí
+  legs.forEach(function (l, i) {
+    for (var k = 0; k < l.stops.length; k++) {
+      if (i > 0 && k === 0) continue;            // splývá s koncem předchozího spoje
+      nodes.push([i, k]);
+    }
+  });
+  // pozice konce spoje L se rovná začátku spoje L+1
+  function norm(p) { return p; }
+  function startOf(p) {               // odkud lze jet dál z pozice p
+    var l = legs[p[0]];
+    if (p[1] === l.stops.length - 1 && p[0] < legs.length - 1) return [p[0] + 1, 0];
+    return p;
+  }
+
+  var n = nodes.length, best = new Array(n), prev = new Array(n);
+  best[0] = 0;
+  for (var x = 1; x < n; x++) best[x] = Infinity;
+
+  for (var s = 0; s < n - 1; s++) {
+    if (best[s] === Infinity) continue;
+    var st = startOf(nodes[s]);
+    var i = st[0], a = st[1];
+    for (var e = s + 1; e < n; e++) {
+      var j = nodes[e][0], b = nodes[e][1];
+      if (j < i || (j === i && b <= a)) continue;
+      var u = usek(legs, i, a, j, b);
+      var moznosti = [];
+      PRODUKTY.forEach(function (p) {
+        if (!p.vice && i !== j) return;
+        if (p.plati(u)) moznosti.push(p);
+      });
+      if (!moznosti.length && i === j) {
+        // celý spoj nic nepokrývá → povolíme náhradní jízdenku jen na celý spoj
+        if (a === 0 && b === legs[i].stops.length - 1 && !celySpojMaTarif(legs, i)) moznosti.push(NAHRADNI);
+      }
+      moznosti.forEach(function (p) {
+        var c = p.cena(u);
+        if (best[s] + c < best[e]) {
+          best[e] = best[s] + c;
+          prev[e] = { s: s, p: p, i: i, a: a, j: j, b: b, km: u.km, cena: c };
+        }
+      });
+    }
+  }
+
+  var out = [], cur = n - 1, neznamy = false;
+  if (best[cur] === Infinity) return { celkem: null, jizdenky: [], neznamy: true };
+  while (cur > 0) {
+    var r = prev[cur];
+    if (r.p.neznamy) neznamy = true;
+    var kmZaokr = Math.round(r.km);
+    var overeno = r.p.id === 'cd' && TARIFY.cdOvereno.indexOf(kmZaokr) >= 0;
+    out.unshift({
+      id: r.p.id, nazev: r.p.nazev, koupit: r.p.koupit,
+      z: legs[r.i].stops[r.a].name, do: legs[r.j].stops[r.b].name,
+      km: kmZaokr, cena: r.cena,
+      odhad: r.p.odhad === null ? !overeno : r.p.odhad,
+      neznamy: !!r.p.neznamy,
+      dopravce: r.i === r.j ? legs[r.i].agency : ''
+    });
+    cur = r.s;
+  }
+  var celkem = out.reduce(function (t, x) { return t + x.cena; }, 0);
+  return { celkem: celkem, jizdenky: sloucit(out), neznamy: neznamy };
+}
+
+function celySpojMaTarif(legs, i) {
+  var u = usek(legs, i, 0, i, legs[i].stops.length - 1);
+  return PRODUKTY.some(function (p) { return p.plati(u); });
+}
+
+/* Dvě po sobě jdoucí jízdenky stejného druhu, které DP rozdělil jen kvůli přestupu, nespojujeme –
+   DP už spojil, co se vyplatí. Funkce jen vrací seznam. */
+function sloucit(list) { return list; }
+
+if (typeof module !== 'undefined') module.exports = { TARIFY: TARIFY, nejlevnejsi: nejlevnejsi, cdCena: cdCena, dukCena: dukCena, druh: druh };
