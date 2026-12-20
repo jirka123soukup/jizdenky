@@ -117,6 +117,7 @@ footer a{color:var(--teal2)}
   <details>
     <summary>Jak počítám ceny</summary>
     <p>Každý spoj rozdělím na úseky a pro každý úsek vyzkouším jízdenky, které na něm platí: DÚK v Ústeckém kraji (osobní a spěšné vlaky a autobusy), PID v Praze a Středočeském kraji (podle pásem zastávek z otevřených dat PID), jízdenky dalších krajských systémů (IREDO, IDOL, IDS JMK, ODIS, IDSOK, IDZK, IDPK, IDESKA, VDV) v autobusech a osobních vlacích daného kraje, Flexi jízdenku ČD ve vlacích ČD (kromě osobáků uvnitř Ústeckého a dalších krajů, kde ji ČD nepovoluje) a jízdenku u řidiče u autobusů mimo Ústecký kraj. Pak vyberu nejlevnější kombinaci.</p>
+    <p>U ČD počítám plnou cenu Flexi jízdenky. ČD navíc prodává Flexi zvýhodněné a Vázané jízdenky, jejichž cena se mění podle data nákupu a obsazenosti. Proto je v IDOS nebo v aplikaci Můj vlak cena často nižší.</p>
     <p>Ceny označené ≈ jsou odhad podle kilometrů. Přesně odpovídají jen ověřené body ceníku. Konkrétní cenu si před nákupem ověř v aplikaci dopravce.</p>
   </details>
 </main>
@@ -124,7 +125,7 @@ footer a{color:var(--teal2)}
 <div id="toast" hidden role="status"></div>
 <footer>Spoje: <a href="https://transitous.org">Transitous</a> (<a href="https://transitous.org/sources/">zdroje dat</a>, mapová data © <a href="https://www.openstreetmap.org/copyright">přispěvatelé OpenStreetMap</a>).</footer>
 
-<script src="engine.js?v=8"></script>
+<script src="engine.js?v=9"></script>
 <script src="api.js?v=5"></script>
 
 <script>

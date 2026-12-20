@@ -200,7 +200,7 @@ var PRODUKTY = [
     cena: function (u) { return dukCena(u.km); }
   },
   {
-    id: 'cd', nazev: 'ČD – Flexi jízdenka', koupit: 'aplikace Můj vlak, e-shop ČD',
+    id: 'cd', nazev: 'ČD – Flexi jízdenka (plná cena)', koupit: 'Můj vlak nebo e-shop ČD. Často je tam levnější Flexi zvýhodněná nebo Vázaná jízdenka, jejíž cenu ukáže až nákup nebo IDOS',
     vice: true, odhad: null,
     plati: function (u) {
       if (!u.spoje.every(function (s) { return s.d.typ === 'vlak' && s.d.cd; })) return false;
