@@ -39,6 +39,8 @@ async function api_plan(q) {
   its.forEach(it => it.legs.forEach(l => { if (l.stops) l.stops.forEach(s => stops.push(s)); }));
   const kraje = await resolveKraje_(stops);
   stops.forEach(s => { s.kraj = kraje[krajKey_(s)] || '?'; });
+  const pid = await loadPid_();
+  if (pid) stops.forEach(s => { s.pid = pidZone_(pid, s); });
   return its;
 }
 
@@ -66,6 +68,44 @@ async function resolveKraje_(stops) {
   await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
   try { localStorage.setItem('jizdenky-kraje', JSON.stringify(KRAJ_CACHE)); } catch (e) {}
   return KRAJ_CACHE;
+}
+
+/* ---------- Pásma PID (pid-zones.json z otevřených dat PID, aktualizuje GitHub Action) ---------- */
+var PID_INDEX;
+async function loadPid_() {
+  if (PID_INDEX !== undefined) return PID_INDEX;
+  try {
+    const res = await fetch('pid-zones.json');
+    if (!res.ok) throw 0;
+    const data = await res.json();
+    const idx = {};
+    data.stops.forEach(([lat, lon, z]) => {
+      const k = Math.floor(lat * 100) + ':' + Math.floor(lon * 100);
+      (idx[k] = idx[k] || []).push([lat, lon, z.split(',')]);
+    });
+    PID_INDEX = idx;
+  } catch (e) { PID_INDEX = null; }
+  return PID_INDEX;
+}
+/* Pásma nejbližší zastávky PID do 300 m; null = zastávka není v PID. Více pásem = sjednocení. */
+function pidZone_(idx, s) {
+  const la = Math.floor(s.lat * 100), lo = Math.floor(s.lon * 100);
+  let best = null, bd = 0.3;
+  const zones = new Set();
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    (idx[(la + i) + ':' + (lo + j)] || []).forEach(p => {
+      const d = hav_(s.lat, s.lon, p[0], p[1]);
+      if (d < bd) { bd = d; best = p; }
+    });
+  }
+  if (!best) return null;
+  // stejná zastávka může mít více sloupků s různými pásmy → vezmi všechny do 150 m od nejbližšího
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    (idx[(la + i) + ':' + (lo + j)] || []).forEach(p => {
+      if (hav_(best[0], best[1], p[0], p[1]) < 0.15) p[2].forEach(z => zones.add(z));
+    });
+  }
+  return [...zones];
 }
 
 /* ---------- Zjednodušení spoje a vzdálenosti po trase ---------- */

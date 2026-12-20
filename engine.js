@@ -26,7 +26,14 @@ var TARIFY = {
   coachKm: 1.6, coachMin: 59,
 
   // MHD (tramvaj, metro, trolejbus) – paušál, odhad.
-  mhd: 40
+  mhd: 40,
+
+  // PID (pid.cz, platí od 1. 3. 2026): jednotlivá jízdenka = 12 Kč za pásmo v aplikaci PID Lítačka
+  // (papírová 13 Kč/pásmo, zaokrouhleno), nejméně 2 pásma. Pásmo P se při cestě z/do vnějších
+  // pásem počítá jako 3 pásma. Časová platnost podle počtu pásem:
+  pidKcPasmo: 12,
+  pidPlatnost: [[2, 15], [3, 30], [4, 60], [5, 90], [6, 120], [7, 150], [8, 180]],
+  pidPraha: [[30, 36], [90, 46]]   // jen Praha (P, 0, B): minut → Kč v aplikaci
 };
 
 var KRAJ_DUK = 'Ústecký kraj';
@@ -64,19 +71,62 @@ function druh(leg) {
 /* ---------- Úsek cesty pokrytý jednou jízdenkou ----------
    Pozice = [index spoje, index zastávky]. Jízdenka pokrývá od (i,a) do (j,b). */
 function usek(legs, i, a, j, b) {
-  var km = 0, kraje = {}, spoje = [];
+  var km = 0, kraje = {}, spoje = [], zast = [];
   for (var L = i; L <= j; L++) {
     var st = legs[L].stops;
     var s0 = L === i ? a : 0, s1 = L === j ? b : st.length - 1;
     km += st[s1].km - st[s0].km;
-    for (var k = s0; k <= s1; k++) kraje[st[k].kraj] = 1;
+    for (var k = s0; k <= s1; k++) { kraje[st[k].kraj] = 1; zast.push(st[k]); }
     spoje.push({ leg: legs[L], d: druh(legs[L]) });
   }
-  return { km: Math.max(0, km), kraje: Object.keys(kraje), spoje: spoje };
+  var t0 = legs[i].stops[a].t, t1 = legs[j].stops[b].t;
+  var min = t0 && t1 ? (new Date(t1) - new Date(t0)) / 60000 : null;
+  return { km: Math.max(0, km), kraje: Object.keys(kraje), spoje: spoje, zast: zast, min: min };
+}
+
+/* ---------- PID: počet projetých pásem ---------- */
+function pidPasma(zast) {
+  var seg = [], opt = null;
+  zast.forEach(function (s) {
+    var z = s.pid;
+    if (opt) {
+      var inter = opt.filter(function (x) { return z.indexOf(x) >= 0; });
+      if (inter.length) { opt = inter; seg[seg.length - 1] = opt; return; }
+    }
+    opt = z.slice(); seg.push(opt);
+  });
+  var vnejsi = seg.some(function (o) { return o.some(function (x) { return /^\d+$/.test(x); }); });
+  var n = 0;
+  seg.forEach(function (o) { n += (vnejsi && o.length === 1 && o[0] === 'P') ? 3 : 1; });
+  return { n: n, jenPraha: !vnejsi };
+}
+function pidCena(u) {
+  var p = pidPasma(u.zast), m = u.min == null ? 0 : u.min;
+  if (p.jenPraha) {
+    for (var i = 0; i < TARIFY.pidPraha.length; i++) if (m <= TARIFY.pidPraha[i][0]) return TARIFY.pidPraha[i][1];
+    return null;
+  }
+  var nCas = null;
+  for (var k = 0; k < TARIFY.pidPlatnost.length; k++) if (m <= TARIFY.pidPlatnost[k][1]) { nCas = TARIFY.pidPlatnost[k][0]; break; }
+  if (nCas === null) return null;                       // přes 180 minut jedna jízdenka nestačí
+  return TARIFY.pidKcPasmo * Math.max(2, p.n, nCas);
 }
 
 /* ---------- Druhy jízdenek ---------- */
 var PRODUKTY = [
+  {
+    id: 'pid', nazev: 'PID – Pražská integrovaná doprava', koupit: 'aplikace PID Lítačka (papírová o ~8 % dráž)',
+    vice: true, odhad: false,
+    plati: function (u) {
+      if (!u.zast.every(function (s) { return s.pid && s.pid.length; })) return false;
+      if (!u.spoje.every(function (s) {
+        return s.d.typ === 'bus' || s.d.typ === 'mhd' ||
+          (s.d.typ === 'vlak' && ['OS', 'SP', 'R', 'S', 'U'].indexOf(s.d.cat) >= 0);
+      })) return false;
+      return pidCena(u) !== null;
+    },
+    cena: function (u) { return pidCena(u); }
+  },
   {
     id: 'duk', nazev: 'DÚK – Doprava Ústeckého kraje', koupit: 'DÚKapka, Můj vlak nebo u řidiče',
     vice: true, odhad: true,
