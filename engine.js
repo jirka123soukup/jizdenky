@@ -23,7 +23,7 @@ var TARIFY = {
   busZaklad: 12, busKm: 1.4, busMin: 18,
 
   // Dálkové autobusy (FlixBus, RegioJet…) – dynamické ceny, hrubý odhad.
-  coachKm: 1.0, coachMin: 49,
+  coachKm: 1.6, coachMin: 59,
 
   // MHD (tramvaj, metro, trolejbus) – paušál, odhad.
   mhd: 40
@@ -112,7 +112,7 @@ var PRODUKTY = [
   },
   {
     id: 'dalkovy', nazev: 'Dálkový autobus', koupit: 'u dopravce, cena se mění podle obsazenosti',
-    vice: false, odhad: true,
+    vice: false, odhad: true, neznamy: true,
     plati: function (u) { return u.spoje[0].d.typ === 'dalkovy'; },
     cena: function (u) { return coachCena(u.km); }
   },

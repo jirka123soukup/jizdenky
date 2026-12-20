@@ -9,6 +9,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--card:light-dark(#f4f6f6,#1c1f22);--ink:light-dark(#16191a,#eef1f1);--mut:light-dark(#5b6466,#9aa3a5);--teal:#0d7680;--teal2:light-dark(#0d7680,#4fb9c2);--claret:light-dark(#990f3d,#ff7aa5);--line:light-dark(#dde2e3,#30363a)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Libre Franklin',system-ui,sans-serif;overflow-x:clip}
 h1{font-weight:800;font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0 0 6px}
 button,input,select{font:inherit}
@@ -181,12 +182,13 @@ $('f').addEventListener('submit', async e => {
 function render() {
   if (!results.length) { $('out').innerHTML = '<div class="msg">Žádné spoje nenalezeny. Zkus jiný čas.</div>'; return; }
   const list = results.slice().sort((a, b) => sortBy === 'price'
-    ? (a.r.celkem ?? 1e9) - (b.r.celkem ?? 1e9) || a.start.localeCompare(b.start)
+    ? (a.r.neznamy - b.r.neznamy) || (a.r.celkem ?? 1e9) - (b.r.celkem ?? 1e9) || a.start.localeCompare(b.start)
     : a.start.localeCompare(b.start));
-  const min = Math.min(...results.map(x => x.r.celkem ?? 1e9));
+  const known = results.filter(x => !x.r.neznamy);
+  const min = Math.min(...(known.length ? known : results).map(x => x.r.celkem ?? 1e9));
   $('bar').hidden = false;
   $('count').textContent = results.length + ' spojení';
-  $('out').innerHTML = list.map(it => card(it, it.r.celkem === min)).join('');
+  $('out').innerHTML = list.map(it => card(it, it.r.celkem === min && (!known.length || !it.r.neznamy))).join('');
 }
 
 function card(it, best) {
