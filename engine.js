@@ -38,6 +38,47 @@ var TARIFY = {
 
 var KRAJ_DUK = 'Ústecký kraj';
 
+/* ---------- Další krajské IDS ----------
+   cena: tabulka [do km, Kč] pro jednotlivou jízdenku v aplikaci / na kartě (plné jízdné).
+   Tarifní jednice IREDO a IDOL bereme jako ~1 km trasy, proto jsou i tyto ceny ≈.
+   Ověřené ceníky: IREDO (od 14. 12. 2025), IDOL (od 1. 1. 2024, +5 % od 1. 1. 2026).
+   Ostatní systémy zatím počítají s ceníkem IREDO jako odhadem – doplň skutečný ceník. */
+var CENIK_IREDO = [[2,14],[3,16],[4,18],[6,22],[8,24],[10,28],[12,32],[14,34],[16,38],[18,40],[20,42],[25,46],
+  [30,54],[35,60],[40,68],[45,76],[50,82],[55,88],[60,96],[70,102],[80,110],[90,120],[100,140],[110,150],
+  [120,160],[130,170],[1e9,180]];
+var CENIK_IDOL = [[2,15],[4,19],[8,25],[12,29],[16,35],[20,40],[25,45],[30,50],[35,56],[40,62],[45,67],
+  [50,72],[55,78],[60,84],[70,95],[80,105],[90,121],[1e9,137]];
+// IDS JMK je zónový: odhad ~9 km na zónu, 2 zóny 25 Kč, každá další +8 Kč.
+var CENIK_JMK = [[9,25],[18,33],[27,41],[36,49],[45,57],[54,65],[63,73],[72,81],[1e9,89]];
+
+var KRAJSKE_IDS = [
+  { id: 'iredo', nazev: 'IREDO (Královéhradecký a Pardubický kraj)', kraje: ['Královéhradecký kraj', 'Pardubický kraj'],
+    koupit: 'aplikace IREDO nebo karta IREDO (papírová dráž)', cenik: CENIK_IREDO, overeno: true },
+  { id: 'idol', nazev: 'IDOL (Liberecký kraj)', kraje: ['Liberecký kraj'],
+    koupit: 'aplikace IDOL nebo Opuscard (hotově dráž)', cenik: CENIK_IDOL, overeno: true },
+  { id: 'jmk', nazev: 'IDS JMK (Jihomoravský kraj)', kraje: ['Jihomoravský kraj'],
+    koupit: 'aplikace Poseidon nebo Můj vlak', cenik: CENIK_JMK },
+  { id: 'odis', nazev: 'ODIS (Moravskoslezský kraj)', kraje: ['Moravskoslezský kraj'],
+    koupit: 'ODISapka nebo Můj vlak', cenik: CENIK_IREDO },
+  { id: 'idsok', nazev: 'IDSOK (Olomoucký kraj)', kraje: ['Olomoucký kraj'],
+    koupit: 'aplikace IDSOK nebo Můj vlak', cenik: CENIK_IREDO },
+  { id: 'idzk', nazev: 'IDZK (Zlínský kraj)', kraje: ['Zlínský kraj'],
+    koupit: 'FAIRTIQ nebo Můj vlak', cenik: CENIK_IREDO },
+  { id: 'idpk', nazev: 'IDPK (Plzeňský kraj)', kraje: ['Plzeňský kraj'],
+    koupit: 'aplikace IDPK nebo Můj vlak', cenik: CENIK_IREDO },
+  { id: 'ideska', nazev: 'IDESKA (Jihočeský kraj)', kraje: ['Jihočeský kraj'],
+    koupit: 'aplikace IDESKA nebo Můj vlak', cenik: CENIK_IREDO },
+  { id: 'vdv', nazev: 'VDV (Kraj Vysočina)', kraje: ['Kraj Vysočina'],
+    koupit: 'aplikace VDV nebo Můj vlak', cenik: CENIK_IREDO }
+];
+var KRAJE_S_IDS = [KRAJ_DUK].concat.apply([KRAJ_DUK], KRAJSKE_IDS.map(function (s) { return s.kraje; }));
+
+function cenaZTabulky(tab, km) {
+  km = Math.max(1, Math.round(km));
+  for (var i = 0; i < tab.length; i++) if (km <= tab[i][0]) return tab[i][1];
+  return tab[tab.length - 1][1];
+}
+
 function cdCena(km) {
   km = Math.max(1, Math.round(km));
   var b = TARIFY.cdBody;
@@ -156,7 +197,7 @@ var PRODUKTY = [
     id: 'bus', nazev: 'Jízdenka u řidiče (tarif dopravce)', koupit: 'u řidiče',
     vice: false, odhad: true,
     plati: function (u) {
-      return u.spoje[0].d.typ === 'bus' && u.kraje.indexOf(KRAJ_DUK) < 0;
+      return u.spoje[0].d.typ === 'bus' && !u.kraje.some(function (k) { return KRAJE_S_IDS.indexOf(k) >= 0; });
     },
     cena: function (u) { return busCena(u.km); }
   },
@@ -173,6 +214,20 @@ var PRODUKTY = [
     cena: function () { return TARIFY.mhd; }
   }
 ];
+
+KRAJSKE_IDS.forEach(function (s) {
+  PRODUKTY.push({
+    id: s.id, nazev: s.nazev, koupit: s.koupit, vice: true, odhad: true,
+    plati: function (u) {
+      if (!u.kraje.every(function (k) { return s.kraje.indexOf(k) >= 0; })) return false;
+      return u.spoje.every(function (x) {
+        return x.d.typ === 'bus' || x.d.typ === 'mhd' ||
+          (x.d.typ === 'vlak' && (x.d.cat === 'OS' || x.d.cat === 'SP'));
+      });
+    },
+    cena: function (u) { return cenaZTabulky(s.cenik, u.km); }
+  });
+});
 
 /* Náhradní jízdenka pro spoj, na který nemáme žádný tarif (jiný dopravce, kraj bez tarifu v aplikaci). */
 var NAHRADNI = {
