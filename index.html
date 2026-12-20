@@ -120,7 +120,7 @@ footer a{color:var(--teal2)}
 <div id="toast" hidden role="status"></div>
 <footer>Spoje: <a href="https://transitous.org">Transitous</a> (<a href="https://transitous.org/sources/">zdroje dat</a>, mapová data © <a href="https://www.openstreetmap.org/copyright">přispěvatelé OpenStreetMap</a>).</footer>
 
-<script src="engine.js?v=6"></script>
+<script src="engine.js?v=7"></script>
 <script src="api.js?v=5"></script>
 
 <script>
@@ -194,11 +194,14 @@ $('f').addEventListener('submit', async e => {
   } finally { $('go').disabled = false; $('go').textContent = 'Najít nejlevnější'; }
 });
 
-function render() {
-  if (!results.length) { $('out').innerHTML = '<div class="msg">Žádné spoje nenalezeny. Zkus jiný čas.</div>'; return; }
-  const list = results.slice().sort((a, b) => sortBy === 'price'
+function sorted(arr) {
+  return arr.slice().sort((a, b) => sortBy === 'price'
     ? (a.r.neznamy - b.r.neznamy) || (a.r.celkem ?? 1e9) - (b.r.celkem ?? 1e9) || a.start.localeCompare(b.start)
     : a.start.localeCompare(b.start));
+}
+function render() {
+  if (!results.length) { $('out').innerHTML = '<div class="msg">Žádné spoje nenalezeny. Zkus jiný čas.</div>'; return; }
+  const list = sorted(results);
   const known = results.filter(x => !x.r.neznamy);
   const min = Math.min(...(known.length ? known : results).map(x => x.r.celkem ?? 1e9));
   $('bar').hidden = false;
@@ -235,11 +238,11 @@ function itText(it) {
 }
 function searchLink() {
   const enc = p => [p.name, p.lat, p.lon].join('~');
-  const q = new URLSearchParams({z: enc(places.from), k: enc(places.to), t: $('when').value, a: arriveBy ? '1' : '0'});
+  const q = new URLSearchParams({z: enc(places.from), k: enc(places.to), t: $('when').value, a: arriveBy ? '1' : '0', s: sortBy === 'time' ? 'cas' : 'cena'});
   return location.origin + location.pathname + '?' + q.toString();
 }
 async function share(ids) {
-  const its = results.filter(it => ids.includes(it.id)).sort((a, b) => a.start.localeCompare(b.start));
+  const its = sorted(results.filter(it => ids.includes(it.id)));
   if (!its.length) return;
   const head = `${places.from.name} → ${places.to.name}`;
   const text = head + '\n\n' + its.map(itText).join('\n\n') + '\n\nCeny ≈ jsou odhad. Vyhledat znovu: ' + searchLink();
@@ -283,6 +286,7 @@ $('sclr').onclick = () => { selected.clear(); updateBar(); render(); };
     places.from = z; places.to = k; $('from').value = z.name; $('to').value = k.name;
     if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(q.get('t') || '')) $('when').value = q.get('t');
     if (q.get('a') === '1') $('arr').click();
+    if (q.get('s') === 'cas') $('s-time').click();
     $('f').requestSubmit();
   }
 }
