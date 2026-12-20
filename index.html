@@ -89,6 +89,10 @@ main{max-width:760px;margin:18px auto 40px;padding:0 16px}
 .act{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line)}
 .act label{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;color:var(--ink);font-weight:400;min-height:44px;cursor:pointer}
 .act input{width:22px;height:22px;accent-color:var(--teal)}
+.btns{display:flex;gap:8px;flex:none}
+.sh{white-space:nowrap}
+.buy{font-size:14px;color:var(--teal2);font-weight:600;grid-column:1/-1;padding:4px 0;min-height:32px;display:inline-block}
+a.sh{display:inline-flex;align-items:center;text-decoration:none}
 .sh{border:1px solid var(--teal2);background:none;color:var(--teal2);border-radius:10px;padding:0 14px;min-height:44px;font-weight:600;cursor:pointer}
 .it.sel{border-color:var(--teal2)}
 #sbar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgb(0 0 0/.12);z-index:9}
@@ -120,7 +124,7 @@ footer a{color:var(--teal2)}
 <div id="toast" hidden role="status"></div>
 <footer>Spoje: <a href="https://transitous.org">Transitous</a> (<a href="https://transitous.org/sources/">zdroje dat</a>, mapová data © <a href="https://www.openstreetmap.org/copyright">přispěvatelé OpenStreetMap</a>).</footer>
 
-<script src="engine.js?v=7"></script>
+<script src="engine.js?v=8"></script>
 <script src="api.js?v=5"></script>
 
 <script>
@@ -209,20 +213,33 @@ function render() {
   $('out').innerHTML = list.map(it => card(it, it.r.celkem === min && (!known.length || !it.r.neznamy))).join('');
 }
 
+/* Odkaz na stejné spojení v IDOS: první a poslední zastávka, čas prvního odjezdu. */
+function idosLink(it) {
+  const t = it.legs.filter(l => !l.walk);
+  if (!t.length) return 'https://idos.cz/';
+  const f = t[0].stops[0], k = t[t.length - 1].stops[t[t.length - 1].stops.length - 1];
+  const d = new Date(t[0].start);
+  const part = o => new Intl.DateTimeFormat('cs-CZ', Object.assign({timeZone: 'Europe/Prague'}, o)).format(d);
+  const date = part({day: 'numeric'}).replace('.', '') + '.' + part({month: 'numeric'}).replace('.', '') + '.' + part({year: 'numeric'});
+  const time = d.toLocaleTimeString('cs-CZ', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague'});
+  const q = new URLSearchParams({date, time, f: f.name, t: k.name});
+  return 'https://idos.cz/vlakyautobusymhdvse/spojeni/vysledky/?' + q.toString();
+}
 function card(it, best) {
   const r = it.r, approx = r.jizdenky.some(t => t.odhad);
   const legs = it.legs.map(l => l.walk
     ? `<div class="walk">pěšky ${l.minutes} min</div>`
     : `<div class="leg"><div class="t">${hm(l.start)}</div><div><span class="ln">${esc(l.line)}</span>${esc(l.stops[0].name)} → ${esc(l.stops[l.stops.length-1].name)} <span class="sub">${hm(l.end)}</span></div></div>`).join('');
   const tix = r.jizdenky.map(t => `<div class="tk"><div class="n">${esc(t.nazev)}</div><div class="c">${t.odhad ? '≈ ' : ''}${kc(t.cena)}</div>
-    <div class="d">${esc(t.z)} → ${esc(t.do)} · ${t.km} km · ${esc(t.koupit)}${t.neznamy && t.dopravce ? ' · ' + esc(t.dopravce) : ''}</div></div>`).join('');
+    <div class="d">${esc(t.z)} → ${esc(t.do)} · ${t.km} km · ${esc(t.koupit)}${t.neznamy && t.dopravce ? ' · ' + esc(t.dopravce) : ''}</div>
+    ${NAKUP[t.id] ? `<a class="buy" href="${esc(NAKUP[t.id].url)}" target="_blank" rel="noopener">Koupit: ${esc(NAKUP[t.id].text)} ↗</a>` : ''}</div>`).join('');
   return `<article class="it${best ? ' best' : ''}${selected.has(it.id) ? ' sel' : ''}">
     <div class="top"><div>${best ? '<span class="tag">Nejlevnější</span><br>' : ''}<div class="tm">${hm(it.start)} – ${hm(it.end)}</div>
       <div class="sub">${dur(it.duration)} · ${it.transfers ? it.transfers + '× přestup' : 'bez přestupu'}</div></div>
       <div class="price"><b>${approx ? '≈ ' : ''}${kc(r.celkem)}</b><div class="sub">${r.jizdenky.length} ${r.jizdenky.length === 1 ? 'jízdenka' : r.jizdenky.length < 5 ? 'jízdenky' : 'jízdenek'}</div></div></div>
     <div class="legs">${legs}</div>
     <div class="tix"><h3>Jaké jízdenky koupit</h3>${tix}${r.neznamy ? '<div class="warn">Část trasy jede dopravce nebo kraj, jehož tarif aplikace zatím nezná. Cena je jen hrubý odhad.</div>' : ''}</div>
-    <div class="act"><label><input type="checkbox" data-sel="${it.id}"${selected.has(it.id) ? ' checked' : ''}> Vybrat ke sdílení</label><button type="button" class="sh" data-share="${it.id}">Sdílet</button></div>
+    <div class="act"><label><input type="checkbox" data-sel="${it.id}"${selected.has(it.id) ? ' checked' : ''}> Vybrat</label><span class="btns"><a class="sh" href="${esc(idosLink(it))}" target="_blank" rel="noopener">IDOS ↗</a><button type="button" class="sh" data-share="${it.id}">Sdílet</button></span></div>
   </article>`;
 }
 
@@ -234,6 +251,7 @@ function itText(it) {
   it.legs.forEach(l => { if (!l.walk) lines.push(`  ${hm(l.start)} ${l.line}: ${l.stops[0].name} → ${l.stops[l.stops.length-1].name} (${hm(l.end)})`); });
   lines.push('  Jízdenky:');
   r.jizdenky.forEach(t => lines.push(`  • ${t.nazev}, ${t.z} → ${t.do}: ${t.odhad ? '≈ ' : ''}${kc(t.cena)}`));
+  lines.push('  IDOS: ' + idosLink(it));
   return lines.join('\n');
 }
 function searchLink() {

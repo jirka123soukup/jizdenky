@@ -73,6 +73,23 @@ var KRAJSKE_IDS = [
 ];
 var KRAJE_S_IDS = [KRAJ_DUK].concat.apply([KRAJ_DUK], KRAJSKE_IDS.map(function (s) { return s.kraje; }));
 
+/* Kde jízdenku koupit: odkaz na aplikaci nebo e-shop dopravce / systému. */
+var MUJ_VLAK = 'https://play.google.com/store/apps/details?id=cz.cd.mujvlak.an';
+var NAKUP = {
+  cd:     { url: MUJ_VLAK, text: 'Můj vlak (Google Play)' },
+  duk:    { url: 'https://www.dopravauk.cz/', text: 'DÚK – aplikace DÚKapka' },
+  pid:    { url: 'https://pid.cz/informace-k-cestovani/mobilni-aplikace/', text: 'PID Lítačka' },
+  iredo:  { url: 'https://iredo.info/', text: 'IREDO' },
+  idol:   { url: 'https://www.iidol.cz/', text: 'IDOL – aplikace Idolka' },
+  jmk:    { url: 'https://poseidon.idsjmk.cz/', text: 'Poseidon (IDS JMK)' },
+  odis:   { url: 'https://www.kodis.cz/', text: 'ODIS – ODISapka' },
+  idsok:  { url: 'https://www.idsok.cz/', text: 'IDSOK – aplikace MobilOK' },
+  idzk:   { url: 'https://www.idzk.cz/', text: 'IDZK' },
+  idpk:   { url: 'https://www.cd.cz/en/e-shop/jizdenky-IDPK/default.htm', text: 'IDPK v e-shopu ČD' },
+  ideska: { url: MUJ_VLAK, text: 'Můj vlak (Google Play)' },
+  vdv:    { url: MUJ_VLAK, text: 'Můj vlak (Google Play)' }
+};
+
 function cenaZTabulky(tab, km) {
   km = Math.max(1, Math.round(km));
   for (var i = 0; i < tab.length; i++) if (km <= tab[i][0]) return tab[i][1];
