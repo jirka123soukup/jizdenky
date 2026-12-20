@@ -86,6 +86,18 @@ main{max-width:760px;margin:18px auto 40px;padding:0 16px}
 .tk .c{font-weight:800;text-align:right;white-space:nowrap}
 .tk .d{grid-column:1/-1;font-size:14px;color:var(--mut)}
 .warn{color:var(--claret);font-size:14px}
+.act{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line)}
+.act label{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;color:var(--ink);font-weight:400;min-height:44px;cursor:pointer}
+.act input{width:22px;height:22px;accent-color:var(--teal)}
+.sh{border:1px solid var(--teal2);background:none;color:var(--teal2);border-radius:10px;padding:0 14px;min-height:44px;font-weight:600;cursor:pointer}
+.it.sel{border-color:var(--teal2)}
+#sbar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgb(0 0 0/.12);z-index:9}
+#sbar div{max-width:760px;margin:0 auto;display:flex;gap:10px}
+#sbar button{min-height:48px;border-radius:12px;font-weight:800;cursor:pointer}
+#sall{flex:1;border:0;background:#0d7680;color:#fff}
+#sclr{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#16191a;color:#fff;padding:10px 16px;border-radius:10px;z-index:10;font-size:15px}
+body.hasbar main{padding-bottom:70px}
 details{margin-top:24px;color:var(--mut);font-size:14px}
 footer{max-width:760px;margin:0 auto 30px;padding:0 16px;color:var(--mut);font-size:13px}
 footer a{color:var(--teal2)}
@@ -104,10 +116,12 @@ footer a{color:var(--teal2)}
     <p>Ceny označené ≈ jsou odhad podle kilometrů. Přesně odpovídají jen ověřené body ceníku. Konkrétní cenu si před nákupem ověř v aplikaci dopravce.</p>
   </details>
 </main>
+<div id="sbar" hidden><div><button type="button" id="sall">Sdílet vybrané</button><button type="button" id="sclr">Zrušit výběr</button></div></div>
+<div id="toast" hidden role="status"></div>
 <footer>Spoje: <a href="https://transitous.org">Transitous</a> (<a href="https://transitous.org/sources/">zdroje dat</a>, mapová data © <a href="https://www.openstreetmap.org/copyright">přispěvatelé OpenStreetMap</a>).</footer>
 
-<script src="engine.js?v=3"></script>
-<script src="api.js?v=3"></script>
+<script src="engine.js?v=4"></script>
+<script src="api.js?v=4"></script>
 
 <script>
 {
@@ -122,7 +136,7 @@ const places = {
   from: {name:'Dobroměřice', lat:50.370922, lon:13.798974},
   to:   {name:'Loket', lat:50.1866, lon:12.7536}
 };
-let arriveBy = false, sortBy = 'price', results = [];
+let arriveBy = false, sortBy = 'price', results = [], selected = new Set();
 
 try { const s = JSON.parse(localStorage.getItem('jizdenky') || 'null'); if (s && s.from && s.to) { Object.assign(places, s); $('from').value = places.from.name; $('to').value = places.to.name; } } catch (e) {}
 const save = () => { try { localStorage.setItem('jizdenky', JSON.stringify(places)); } catch (e) {} };
@@ -172,7 +186,8 @@ $('f').addEventListener('submit', async e => {
   $('bar').hidden = true;
   try {
     const its = await run('api_plan', {from: places.from, to: places.to, time: $('when').value, arriveBy});
-    results = its.map(it => ({...it, r: nejlevnejsi(it.legs)}));
+    results = its.map((it, i) => ({...it, id: i, r: nejlevnejsi(it.legs)}));
+    selected.clear(); updateBar();
     render();
   } catch (err) {
     $('out').innerHTML = `<div class="msg err">Nepodařilo se načíst spoje: ${esc(err.message || err)}</div>`;
@@ -198,13 +213,78 @@ function card(it, best) {
     : `<div class="leg"><div class="t">${hm(l.start)}</div><div><span class="ln">${esc(l.line)}</span>${esc(l.stops[0].name)} → ${esc(l.stops[l.stops.length-1].name)} <span class="sub">${hm(l.end)}</span></div></div>`).join('');
   const tix = r.jizdenky.map(t => `<div class="tk"><div class="n">${esc(t.nazev)}</div><div class="c">${t.odhad ? '≈ ' : ''}${kc(t.cena)}</div>
     <div class="d">${esc(t.z)} → ${esc(t.do)} · ${t.km} km · ${esc(t.koupit)}${t.neznamy && t.dopravce ? ' · ' + esc(t.dopravce) : ''}</div></div>`).join('');
-  return `<article class="it${best ? ' best' : ''}">
+  return `<article class="it${best ? ' best' : ''}${selected.has(it.id) ? ' sel' : ''}">
     <div class="top"><div>${best ? '<span class="tag">Nejlevnější</span><br>' : ''}<div class="tm">${hm(it.start)} – ${hm(it.end)}</div>
       <div class="sub">${dur(it.duration)} · ${it.transfers ? it.transfers + '× přestup' : 'bez přestupu'}</div></div>
       <div class="price"><b>${approx ? '≈ ' : ''}${kc(r.celkem)}</b><div class="sub">${r.jizdenky.length} ${r.jizdenky.length === 1 ? 'jízdenka' : r.jizdenky.length < 5 ? 'jízdenky' : 'jízdenek'}</div></div></div>
     <div class="legs">${legs}</div>
     <div class="tix"><h3>Jaké jízdenky koupit</h3>${tix}${r.neznamy ? '<div class="warn">Část trasy jede dopravce nebo kraj, jehož tarif aplikace zatím nezná. Cena je jen hrubý odhad.</div>' : ''}</div>
+    <div class="act"><label><input type="checkbox" data-sel="${it.id}"${selected.has(it.id) ? ' checked' : ''}> Vybrat ke sdílení</label><button type="button" class="sh" data-share="${it.id}">Sdílet</button></div>
   </article>`;
+}
+
+/* ---------- Sdílení ---------- */
+const dateLbl = iso => new Date(iso).toLocaleDateString('cs-CZ', {weekday:'short', day:'numeric', month:'numeric', timeZone:'Europe/Prague'});
+function itText(it) {
+  const r = it.r, approx = r.jizdenky.some(t => t.odhad) ? '≈ ' : '';
+  const lines = [`${dateLbl(it.start)} ${hm(it.start)}–${hm(it.end)} (${dur(it.duration)}, ${it.transfers ? it.transfers + '× přestup' : 'bez přestupu'}) · ${approx}${kc(r.celkem)}`];
+  it.legs.forEach(l => { if (!l.walk) lines.push(`  ${hm(l.start)} ${l.line}: ${l.stops[0].name} → ${l.stops[l.stops.length-1].name} (${hm(l.end)})`); });
+  lines.push('  Jízdenky:');
+  r.jizdenky.forEach(t => lines.push(`  • ${t.nazev}, ${t.z} → ${t.do}: ${t.odhad ? '≈ ' : ''}${kc(t.cena)}`));
+  return lines.join('\n');
+}
+function searchLink() {
+  const enc = p => [p.name, p.lat, p.lon].join('~');
+  const q = new URLSearchParams({z: enc(places.from), k: enc(places.to), t: $('when').value, a: arriveBy ? '1' : '0'});
+  return location.origin + location.pathname + '?' + q.toString();
+}
+async function share(ids) {
+  const its = results.filter(it => ids.includes(it.id)).sort((a, b) => a.start.localeCompare(b.start));
+  if (!its.length) return;
+  const head = `${places.from.name} → ${places.to.name}`;
+  const text = head + '\n\n' + its.map(itText).join('\n\n') + '\n\nCeny ≈ jsou odhad. Vyhledat znovu: ' + searchLink();
+  try {
+    if (navigator.share) { await navigator.share({title: head, text}); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Zkopírováno do schránky'); }
+  catch (e) { toast('Sdílení se nepodařilo'); }
+}
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 2500);
+}
+function updateBar() {
+  const n = selected.size;
+  $('sbar').hidden = n === 0;
+  document.body.classList.toggle('hasbar', n > 0);
+  $('sall').textContent = 'Sdílet vybrané (' + n + ')';
+}
+$('out').addEventListener('click', e => {
+  const b = e.target.closest('[data-share]');
+  if (b) share([+b.dataset.share]);
+});
+$('out').addEventListener('change', e => {
+  const c = e.target.closest('[data-sel]');
+  if (!c) return;
+  const id = +c.dataset.sel;
+  c.checked ? selected.add(id) : selected.delete(id);
+  c.closest('.it').classList.toggle('sel', c.checked);
+  updateBar();
+});
+$('sall').onclick = () => share([...selected]);
+$('sclr').onclick = () => { selected.clear(); updateBar(); render(); };
+
+/* Otevření sdíleného odkazu: ?z=název~lat~lon&k=…&t=…&a=0 → rovnou vyhledá */
+{
+  const q = new URLSearchParams(location.search);
+  const dec = v => { const [name, lat, lon] = (v || '').split('~'); return name && !isNaN(+lat) && !isNaN(+lon) ? {name, lat: +lat, lon: +lon} : null; };
+  const z = dec(q.get('z')), k = dec(q.get('k'));
+  if (z && k) {
+    places.from = z; places.to = k; $('from').value = z.name; $('to').value = k.name;
+    if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(q.get('t') || '')) $('when').value = q.get('t');
+    if (q.get('a') === '1') $('arr').click();
+    $('f').requestSubmit();
+  }
 }
 }
 </script>
